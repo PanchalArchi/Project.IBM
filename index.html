@@ -1,0 +1,905 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SalesLens | Retail analytics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#162538;font:15px system-ui}main,header>div{width:min(1130px,92%);margin:auto}header{background:#102339;color:white}header>div,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header>div{padding:19px 0}strong{font-size:21px;letter-spacing:-.7px}strong span{color:#68e2ca}button,select,.btn{font:600 14px system-ui;border:1px solid #dae1e8;border-radius:8px;padding:10px 15px;background:white;color:#20374d;cursor:pointer}.btn{background:#75e6cb;border:none}button:hover,.btn:hover{filter:brightness(.94)}h1{font-size:32px;letter-spacing:-1px;margin:0 0 6px}main{padding:32px 0}small,p,th{color:#607184;font-size:14px}p{margin:6px 0}section,article,.note{background:white;border:1px solid #e1e7ed;border-radius:14px;padding:21px;min-width:0}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:22px 0}.charts{grid-template-columns:1.8fr 1fr}b{display:block;font-size:clamp(21px,2.2vw,30px);margin:8px 0;letter-spacing:-1px}article:first-child{background:#114e50;color:white}article:first-child small{color:#b5e8df}h2{font-size:18px;margin:0 0 16px}.note{background:#def5ee;color:#165952;padding:15px 20px}#plot{display:flex;height:222px;gap:7px;align-items:flex-end;background:repeating-linear-gradient(to top,#e8edf2 0 1px,transparent 1px 25%);margin:18px 0 30px}.col{flex:1;position:relative;background:#269e91;border-radius:6px 6px 0 0;min-width:0}.col:hover,.peak{background:#16466a}.col span{position:absolute;top:100%;margin-top:6px;text-align:center;width:100%;font-size:12px;color:#51657a}.track{background:#edf2f6;border-radius:10px;margin:9px 0 19px}.track div{background:#3572be;height:9px;border-radius:10px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right}td,th{padding:12px;border-bottom:1px solid #eee}td:first-child,th:first-child{text-align:left}details{margin:18px 0}summary{cursor:pointer}#error{color:#ac3232}#mix{overflow-wrap:anywhere}select{max-width:175px}label.btn:focus-within{outline:3px solid orange}input{position:absolute;opacity:0;width:1px} @media(max-width:800px){.grid{grid-template-columns:1fr 1fr}.charts{grid-template-columns:1fr}article,section{padding:14px}.col span{font-size:10px}#plot{gap:3px}.grid{gap:9px}b{overflow-wrap:anywhere}}
+</style>
+<header><div><strong>◩ &nbsp;Sales<span>Lens</span></strong><div class="row"><label class="btn">↑ Import CSV<input type="file" id="file" accept=".csv"></label><button id="export">↓ Export CSV</button></div></div></header>
+<main>
+<div class="row"><div><h1>Sales overview</h1><p id="source"></p></div><div class="row"><select id="city" aria-label="City"></select><select id="category" aria-label="Category"></select><button id="reset">Reset filters</button></div></div>
+<p role="alert" id="error"></p>
+<div class="grid" id="cards"></div>
+<div class="note" id="insight" aria-live="polite"></div>
+<div class="grid charts"><section><div class="row"><h2>Monthly performance</h2><select id="metric" aria-label="Monthly metric"><option>Revenue</option><option>Orders</option><option>Units</option></select></div><p id="caption"></p><div id="plot"></div></section>
+<section><h2>Revenue by category</h2><div id="mix"></div></section></div>
+<section><h2>City performance</h2><div class="scroll"><table><thead><tr><th>City</th><th>Orders</th><th>Units</th><th>Revenue</th><th>Gross profit</th><th>Margin</th></tr></thead><tbody id="cities"></tbody></table></div></section>
+<details><summary>How to use your own data</summary><p>Import a single calendar year of orders. Each row represents one order in one category. Use this header and example row with unquoted fields.</p><pre class="scroll">date,city,category,units,price,cost
+2025-01-12,Surat,Audio,2,1499,950</pre><p>Price and cost are per unit in whole rupees. Data stays in this tab. Export saves the filtered rows. Reload to restore the demo.</p></details>
+</main>
+<script>
+const sample=`
+date,city,category,units,price,cost
+2025-01-14,Pune,Home,3,899,624
+2025-01-26,Pune,Home,2,899,631
+2025-01-26,Surat,Home,1,899,595
+2025-01-03,Ahmedabad,Accessories,2,499,412
+2025-01-14,Pune,Audio,4,1499,840
+2025-01-18,Pune,Wearables,1,2499,1861
+2025-01-01,Ahmedabad,Wearables,1,2499,1468
+2025-01-15,Ahmedabad,Audio,3,1499,1005
+2025-01-06,Surat,Home,4,899,728
+2025-01-03,Ahmedabad,Home,2,899,676
+2025-01-04,Delhi,Audio,4,1499,1076
+2025-01-07,Mumbai,Accessories,2,499,407
+2025-01-10,Mumbai,Accessories,4,499,350
+2025-01-16,Pune,Wearables,3,2499,1395
+2025-01-06,Pune,Audio,1,1499,1045
+2025-01-19,Delhi,Home,3,899,645
+2025-01-06,Ahmedabad,Audio,3,1499,1199
+2025-01-12,Delhi,Wearables,3,2499,1559
+2025-01-03,Ahmedabad,Home,4,899,596
+2025-01-22,Delhi,Audio,2,1499,1007
+2025-01-24,Delhi,Home,1,899,733
+2025-01-17,Pune,Accessories,2,499,415
+2025-01-06,Delhi,Home,1,899,613
+2025-01-25,Pune,Accessories,1,499,400
+2025-01-28,Mumbai,Audio,3,1499,840
+2025-01-06,Pune,Home,1,899,729
+2025-01-05,Pune,Home,1,899,562
+2025-01-01,Ahmedabad,Accessories,3,499,393
+2025-01-20,Pune,Wearables,4,2499,1810
+2025-01-10,Ahmedabad,Accessories,3,499,295
+2025-01-13,Ahmedabad,Audio,1,1499,943
+2025-01-21,Ahmedabad,Wearables,4,2499,1567
+2025-01-25,Ahmedabad,Accessories,2,499,296
+2025-01-04,Ahmedabad,Accessories,1,499,371
+2025-01-03,Surat,Home,3,899,529
+2025-01-13,Pune,Wearables,2,2499,1840
+2025-01-06,Pune,Home,2,899,686
+2025-01-20,Delhi,Audio,1,1499,1180
+2025-02-13,Pune,Audio,1,1499,1003
+2025-02-28,Ahmedabad,Home,3,899,754
+2025-02-24,Surat,Wearables,2,2499,1666
+2025-02-24,Mumbai,Wearables,4,2499,2085
+2025-02-18,Delhi,Audio,1,1499,1053
+2025-02-17,Mumbai,Wearables,3,2499,1899
+2025-02-03,Delhi,Home,3,899,758
+2025-02-03,Mumbai,Wearables,4,2499,1455
+2025-02-21,Surat,Audio,4,1499,1052
+2025-02-22,Pune,Audio,4,1499,1057
+2025-02-13,Surat,Accessories,2,499,278
+2025-02-02,Ahmedabad,Accessories,3,499,380
+2025-02-24,Pune,Accessories,4,499,394
+2025-02-13,Mumbai,Accessories,4,499,309
+2025-02-02,Pune,Audio,2,1499,1046
+2025-02-25,Pune,Home,3,899,561
+2025-02-13,Mumbai,Accessories,4,499,398
+2025-02-06,Mumbai,Audio,2,1499,965
+2025-02-23,Ahmedabad,Accessories,1,499,357
+2025-02-17,Mumbai,Audio,4,1499,1158
+2025-02-04,Ahmedabad,Accessories,4,499,305
+2025-02-12,Delhi,Wearables,2,2499,1570
+2025-02-11,Delhi,Audio,3,1499,1249
+2025-02-22,Delhi,Home,2,899,559
+2025-02-23,Pune,Wearables,2,2499,2080
+2025-02-13,Pune,Accessories,4,499,367
+2025-02-22,Ahmedabad,Wearables,4,2499,1841
+2025-02-07,Ahmedabad,Audio,1,1499,982
+2025-02-01,Surat,Wearables,1,2499,1673
+2025-02-23,Pune,Accessories,2,499,423
+2025-02-04,Mumbai,Home,2,899,617
+2025-02-12,Ahmedabad,Audio,2,1499,1081
+2025-02-17,Surat,Accessories,3,499,303
+2025-02-18,Ahmedabad,Accessories,2,499,361
+2025-02-26,Surat,Accessories,1,499,286
+2025-02-05,Surat,Home,4,899,714
+2025-02-16,Mumbai,Accessories,2,499,315
+2025-02-10,Mumbai,Wearables,1,2499,2042
+2025-02-22,Surat,Audio,2,1499,1055
+2025-02-12,Mumbai,Home,3,899,510
+2025-02-19,Pune,Audio,3,1499,1131
+2025-02-06,Surat,Accessories,1,499,309
+2025-02-18,Mumbai,Wearables,4,2499,1524
+2025-03-24,Delhi,Home,4,899,516
+2025-03-07,Delhi,Home,1,899,691
+2025-03-01,Mumbai,Home,4,899,623
+2025-03-26,Surat,Accessories,3,499,376
+2025-03-22,Delhi,Home,1,899,756
+2025-03-07,Pune,Accessories,3,499,276
+2025-03-06,Delhi,Wearables,3,2499,1830
+2025-03-21,Ahmedabad,Accessories,2,499,414
+2025-03-07,Ahmedabad,Accessories,3,499,391
+2025-03-03,Ahmedabad,Wearables,4,2499,1824
+2025-03-18,Mumbai,Wearables,2,2499,2120
+2025-03-19,Surat,Accessories,2,499,385
+2025-03-18,Delhi,Home,3,899,736
+2025-03-04,Ahmedabad,Wearables,2,2499,1871
+2025-03-25,Pune,Accessories,2,499,372
+2025-03-06,Pune,Wearables,4,2499,1541
+2025-03-09,Surat,Accessories,4,499,305
+2025-03-19,Pune,Wearables,3,2499,1927
+2025-03-06,Pune,Home,2,899,601
+2025-03-25,Delhi,Audio,3,1499,1084
+2025-03-07,Pune,Accessories,2,499,405
+2025-03-22,Surat,Accessories,1,499,330
+2025-03-16,Mumbai,Home,4,899,590
+2025-03-20,Surat,Accessories,3,499,387
+2025-03-21,Mumbai,Wearables,4,2499,1969
+2025-03-20,Mumbai,Home,1,899,696
+2025-03-21,Ahmedabad,Home,2,899,697
+2025-03-04,Delhi,Wearables,3,2499,1859
+2025-03-05,Pune,Home,4,899,553
+2025-03-21,Delhi,Wearables,3,2499,1381
+2025-03-10,Surat,Home,3,899,682
+2025-03-02,Surat,Accessories,1,499,424
+2025-03-20,Pune,Home,4,899,629
+2025-03-14,Surat,Wearables,3,2499,1481
+2025-03-25,Pune,Accessories,4,499,382
+2025-03-15,Ahmedabad,Home,1,899,724
+2025-03-27,Ahmedabad,Accessories,1,499,326
+2025-03-06,Surat,Home,3,899,583
+2025-03-10,Ahmedabad,Wearables,1,2499,1717
+2025-03-05,Surat,Home,2,899,723
+2025-03-18,Surat,Home,2,899,639
+2025-03-21,Pune,Audio,1,1499,1167
+2025-03-23,Ahmedabad,Home,1,899,517
+2025-03-08,Delhi,Home,1,899,560
+2025-03-19,Delhi,Accessories,1,499,334
+2025-03-26,Mumbai,Wearables,4,2499,1400
+2025-03-02,Pune,Accessories,4,499,302
+2025-03-25,Mumbai,Audio,4,1499,1148
+2025-03-10,Mumbai,Home,3,899,674
+2025-03-13,Mumbai,Wearables,1,2499,1461
+2025-03-16,Mumbai,Audio,2,1499,1163
+2025-03-10,Mumbai,Home,4,899,525
+2025-03-08,Surat,Accessories,3,499,386
+2025-03-17,Surat,Accessories,4,499,307
+2025-03-24,Ahmedabad,Wearables,1,2499,1745
+2025-03-20,Mumbai,Wearables,4,2499,1514
+2025-04-14,Delhi,Audio,2,1499,898
+2025-04-07,Ahmedabad,Home,3,899,498
+2025-04-28,Pune,Home,2,899,693
+2025-04-07,Mumbai,Accessories,2,499,378
+2025-04-05,Mumbai,Accessories,3,499,408
+2025-04-10,Surat,Home,1,899,561
+2025-04-11,Delhi,Wearables,4,2499,1990
+2025-04-24,Pune,Home,1,899,663
+2025-04-09,Ahmedabad,Wearables,2,2499,1967
+2025-04-07,Pune,Audio,2,1499,1049
+2025-04-06,Pune,Home,4,899,674
+2025-04-25,Ahmedabad,Wearables,4,2499,1411
+2025-04-25,Surat,Audio,2,1499,1029
+2025-04-02,Surat,Accessories,3,499,291
+2025-04-21,Pune,Wearables,3,2499,1684
+2025-04-24,Delhi,Accessories,1,499,316
+2025-04-23,Pune,Audio,3,1499,1033
+2025-04-23,Mumbai,Wearables,3,2499,1476
+2025-04-21,Mumbai,Wearables,2,2499,1848
+2025-04-09,Ahmedabad,Audio,1,1499,1260
+2025-04-06,Mumbai,Audio,2,1499,1051
+2025-04-26,Surat,Audio,2,1499,971
+2025-04-28,Ahmedabad,Home,3,899,662
+2025-04-20,Ahmedabad,Home,1,899,541
+2025-04-14,Mumbai,Wearables,3,2499,1537
+2025-04-13,Mumbai,Accessories,1,499,311
+2025-04-08,Mumbai,Wearables,4,2499,1952
+2025-04-03,Delhi,Home,4,899,619
+2025-04-06,Delhi,Home,4,899,759
+2025-04-16,Surat,Accessories,4,499,410
+2025-04-27,Delhi,Home,1,899,661
+2025-04-24,Surat,Audio,3,1499,1059
+2025-04-21,Surat,Audio,4,1499,865
+2025-04-12,Delhi,Accessories,4,499,392
+2025-04-24,Mumbai,Accessories,2,499,359
+2025-04-10,Surat,Home,2,899,537
+2025-04-21,Mumbai,Accessories,3,499,390
+2025-04-18,Surat,Accessories,3,499,354
+2025-04-03,Ahmedabad,Audio,2,1499,1031
+2025-04-10,Delhi,Accessories,2,499,373
+2025-04-09,Ahmedabad,Accessories,3,499,322
+2025-04-18,Pune,Accessories,2,499,369
+2025-04-07,Ahmedabad,Wearables,2,2499,1445
+2025-04-09,Pune,Home,4,899,655
+2025-04-08,Delhi,Wearables,3,2499,1440
+2025-04-28,Mumbai,Audio,1,1499,916
+2025-04-23,Surat,Home,2,899,667
+2025-04-22,Pune,Accessories,3,499,367
+2025-04-14,Ahmedabad,Home,1,899,686
+2025-05-14,Ahmedabad,Accessories,3,499,414
+2025-05-16,Mumbai,Accessories,2,499,283
+2025-05-09,Mumbai,Wearables,3,2499,1772
+2025-05-09,Ahmedabad,Audio,2,1499,1213
+2025-05-11,Ahmedabad,Audio,2,1499,1171
+2025-05-11,Delhi,Home,1,899,504
+2025-05-28,Pune,Audio,2,1499,900
+2025-05-13,Mumbai,Accessories,4,499,392
+2025-05-05,Ahmedabad,Home,4,899,668
+2025-05-06,Pune,Accessories,4,499,326
+2025-05-21,Delhi,Home,2,899,521
+2025-05-02,Surat,Wearables,4,2499,1975
+2025-05-18,Pune,Wearables,4,2499,1579
+2025-05-02,Delhi,Accessories,3,499,296
+2025-05-03,Mumbai,Accessories,1,499,343
+2025-05-21,Pune,Accessories,4,499,388
+2025-05-14,Ahmedabad,Audio,1,1499,1171
+2025-05-08,Pune,Wearables,3,2499,1578
+2025-05-08,Pune,Accessories,4,499,408
+2025-05-11,Mumbai,Home,3,899,698
+2025-05-22,Pune,Wearables,1,2499,2095
+2025-05-09,Surat,Audio,1,1499,1233
+2025-05-11,Pune,Accessories,3,499,333
+2025-05-03,Ahmedabad,Wearables,2,2499,1784
+2025-05-07,Mumbai,Audio,4,1499,1063
+2025-05-16,Surat,Accessories,2,499,287
+2025-05-23,Pune,Accessories,2,499,337
+2025-05-08,Mumbai,Home,2,899,499
+2025-05-02,Mumbai,Home,4,899,656
+2025-05-19,Surat,Home,4,899,570
+2025-05-27,Delhi,Audio,3,1499,1219
+2025-05-23,Ahmedabad,Audio,4,1499,1183
+2025-05-12,Surat,Accessories,3,499,422
+2025-05-01,Surat,Wearables,2,2499,1399
+2025-05-18,Delhi,Accessories,4,499,322
+2025-05-23,Surat,Accessories,3,499,396
+2025-05-09,Mumbai,Audio,3,1499,907
+2025-05-05,Delhi,Audio,2,1499,1080
+2025-05-17,Ahmedabad,Wearables,4,2499,1837
+2025-05-26,Surat,Home,1,899,564
+2025-05-26,Delhi,Audio,3,1499,996
+2025-05-26,Mumbai,Accessories,1,499,347
+2025-05-08,Delhi,Wearables,3,2499,1537
+2025-05-26,Pune,Home,4,899,750
+2025-05-01,Delhi,Home,1,899,624
+2025-05-03,Ahmedabad,Wearables,2,2499,1570
+2025-05-05,Delhi,Audio,2,1499,1039
+2025-05-07,Mumbai,Home,4,899,579
+2025-05-05,Mumbai,Home,3,899,607
+2025-05-10,Mumbai,Wearables,4,2499,1652
+2025-05-28,Mumbai,Home,1,899,731
+2025-05-08,Delhi,Wearables,3,2499,1851
+2025-05-08,Delhi,Accessories,3,499,325
+2025-05-24,Delhi,Audio,1,1499,1083
+2025-05-06,Pune,Accessories,4,499,342
+2025-05-27,Delhi,Home,4,899,612
+2025-05-05,Delhi,Home,1,899,587
+2025-05-18,Delhi,Audio,4,1499,968
+2025-05-04,Mumbai,Accessories,1,499,314
+2025-05-16,Ahmedabad,Wearables,1,2499,1621
+2025-05-24,Mumbai,Accessories,4,499,301
+2025-05-12,Pune,Accessories,2,499,396
+2025-06-20,Ahmedabad,Home,4,899,726
+2025-06-13,Ahmedabad,Audio,1,1499,983
+2025-06-26,Pune,Home,3,899,643
+2025-06-13,Mumbai,Accessories,1,499,304
+2025-06-19,Delhi,Wearables,2,2499,1765
+2025-06-12,Mumbai,Wearables,3,2499,1824
+2025-06-06,Surat,Audio,4,1499,961
+2025-06-26,Ahmedabad,Audio,1,1499,838
+2025-06-23,Pune,Home,1,899,757
+2025-06-06,Delhi,Accessories,2,499,286
+2025-06-19,Surat,Audio,4,1499,1007
+2025-06-05,Pune,Audio,4,1499,1230
+2025-06-05,Surat,Home,1,899,647
+2025-06-05,Ahmedabad,Wearables,3,2499,1957
+2025-06-10,Ahmedabad,Audio,4,1499,985
+2025-06-03,Delhi,Accessories,3,499,389
+2025-06-14,Mumbai,Accessories,1,499,339
+2025-06-05,Mumbai,Audio,4,1499,1111
+2025-06-28,Surat,Accessories,3,499,371
+2025-06-13,Delhi,Wearables,1,2499,1824
+2025-06-10,Ahmedabad,Audio,4,1499,943
+2025-06-04,Mumbai,Accessories,1,499,401
+2025-06-11,Delhi,Home,4,899,499
+2025-06-26,Mumbai,Home,3,899,528
+2025-06-04,Ahmedabad,Accessories,3,499,283
+2025-06-24,Ahmedabad,Home,2,899,618
+2025-06-17,Surat,Accessories,3,499,341
+2025-06-05,Surat,Home,3,899,515
+2025-06-10,Mumbai,Audio,3,1499,1228
+2025-06-07,Mumbai,Audio,2,1499,1093
+2025-06-11,Ahmedabad,Accessories,4,499,317
+2025-06-06,Pune,Wearables,2,2499,1697
+2025-06-01,Mumbai,Accessories,3,499,304
+2025-06-18,Pune,Accessories,2,499,405
+2025-06-03,Pune,Home,4,899,593
+2025-06-04,Delhi,Accessories,3,499,367
+2025-06-07,Ahmedabad,Wearables,1,2499,1424
+2025-06-21,Delhi,Audio,3,1499,1249
+2025-06-25,Surat,Accessories,3,499,354
+2025-06-27,Ahmedabad,Audio,3,1499,1178
+2025-06-01,Mumbai,Accessories,4,499,412
+2025-06-14,Surat,Home,2,899,634
+2025-06-26,Ahmedabad,Accessories,4,499,394
+2025-06-07,Ahmedabad,Wearables,2,2499,1479
+2025-06-12,Ahmedabad,Wearables,4,2499,2018
+2025-06-01,Delhi,Accessories,1,499,402
+2025-06-19,Surat,Accessories,4,499,291
+2025-06-12,Pune,Home,2,899,744
+2025-06-06,Surat,Accessories,3,499,280
+2025-06-13,Surat,Audio,2,1499,828
+2025-06-10,Mumbai,Home,3,899,584
+2025-06-23,Ahmedabad,Home,3,899,580
+2025-06-24,Delhi,Accessories,1,499,330
+2025-06-15,Mumbai,Accessories,1,499,364
+2025-06-04,Mumbai,Wearables,3,2499,1401
+2025-06-15,Mumbai,Accessories,4,499,308
+2025-06-08,Surat,Audio,1,1499,881
+2025-07-02,Pune,Audio,4,1499,1119
+2025-07-13,Pune,Wearables,4,2499,1994
+2025-07-05,Delhi,Home,1,899,647
+2025-07-20,Ahmedabad,Audio,4,1499,983
+2025-07-23,Surat,Home,1,899,687
+2025-07-08,Pune,Accessories,4,499,277
+2025-07-11,Delhi,Home,4,899,710
+2025-07-05,Delhi,Home,1,899,617
+2025-07-01,Delhi,Home,2,899,760
+2025-07-04,Pune,Audio,4,1499,865
+2025-07-02,Pune,Accessories,1,499,315
+2025-07-25,Surat,Home,2,899,657
+2025-07-04,Delhi,Home,3,899,576
+2025-07-08,Ahmedabad,Accessories,1,499,275
+2025-07-10,Pune,Accessories,4,499,343
+2025-07-22,Delhi,Home,3,899,744
+2025-07-09,Delhi,Wearables,4,2499,1632
+2025-07-28,Surat,Accessories,2,499,305
+2025-07-18,Surat,Wearables,3,2499,1604
+2025-07-10,Delhi,Accessories,1,499,288
+2025-07-25,Ahmedabad,Accessories,3,499,348
+2025-07-20,Delhi,Wearables,1,2499,1510
+2025-07-27,Pune,Home,1,899,694
+2025-07-06,Surat,Accessories,4,499,326
+2025-07-27,Delhi,Accessories,4,499,301
+2025-07-26,Surat,Audio,3,1499,1063
+2025-07-28,Pune,Audio,2,1499,979
+2025-07-25,Surat,Wearables,2,2499,1999
+2025-07-27,Ahmedabad,Audio,1,1499,835
+2025-07-20,Mumbai,Accessories,1,499,292
+2025-07-23,Mumbai,Wearables,1,2499,1505
+2025-07-18,Surat,Home,3,899,604
+2025-07-02,Ahmedabad,Wearables,4,2499,1858
+2025-07-02,Ahmedabad,Accessories,1,499,317
+2025-07-16,Ahmedabad,Audio,1,1499,1139
+2025-07-07,Pune,Home,2,899,583
+2025-07-27,Mumbai,Accessories,1,499,404
+2025-07-17,Surat,Audio,1,1499,1257
+2025-07-15,Delhi,Wearables,2,2499,1693
+2025-07-01,Pune,Home,2,899,690
+2025-07-25,Ahmedabad,Accessories,3,499,350
+2025-07-11,Surat,Accessories,2,499,375
+2025-07-21,Delhi,Accessories,4,499,376
+2025-07-02,Surat,Audio,2,1499,948
+2025-07-05,Surat,Wearables,3,2499,1952
+2025-07-03,Surat,Accessories,2,499,295
+2025-07-26,Ahmedabad,Wearables,2,2499,2093
+2025-07-04,Delhi,Wearables,1,2499,2059
+2025-07-02,Delhi,Wearables,2,2499,1387
+2025-07-12,Delhi,Audio,3,1499,1129
+2025-07-14,Pune,Audio,3,1499,834
+2025-07-19,Surat,Wearables,2,2499,2065
+2025-07-06,Ahmedabad,Audio,3,1499,1011
+2025-07-15,Ahmedabad,Home,3,899,676
+2025-07-15,Mumbai,Accessories,4,499,330
+2025-07-20,Ahmedabad,Accessories,3,499,364
+2025-07-12,Mumbai,Audio,4,1499,1243
+2025-07-20,Pune,Accessories,3,499,294
+2025-07-03,Mumbai,Home,2,899,512
+2025-07-16,Ahmedabad,Accessories,2,499,309
+2025-07-19,Delhi,Audio,1,1499,837
+2025-07-28,Pune,Home,2,899,536
+2025-07-14,Pune,Home,2,899,731
+2025-07-02,Ahmedabad,Accessories,1,499,386
+2025-07-09,Mumbai,Accessories,2,499,318
+2025-07-19,Pune,Home,1,899,740
+2025-07-19,Delhi,Audio,3,1499,903
+2025-07-23,Surat,Accessories,1,499,355
+2025-07-18,Mumbai,Home,2,899,624
+2025-07-04,Delhi,Wearables,3,2499,1522
+2025-08-08,Delhi,Audio,3,1499,1248
+2025-08-16,Pune,Audio,1,1499,1082
+2025-08-03,Pune,Audio,1,1499,1020
+2025-08-13,Mumbai,Wearables,1,2499,1907
+2025-08-05,Ahmedabad,Home,1,899,691
+2025-08-25,Pune,Accessories,3,499,281
+2025-08-01,Mumbai,Home,2,899,585
+2025-08-16,Mumbai,Wearables,3,2499,1500
+2025-08-23,Delhi,Accessories,2,499,413
+2025-08-26,Surat,Wearables,4,2499,1765
+2025-08-05,Mumbai,Home,2,899,579
+2025-08-27,Pune,Audio,3,1499,965
+2025-08-11,Mumbai,Audio,4,1499,1043
+2025-08-09,Ahmedabad,Accessories,3,499,356
+2025-08-25,Pune,Wearables,1,2499,1996
+2025-08-07,Mumbai,Home,2,899,499
+2025-08-23,Mumbai,Accessories,2,499,406
+2025-08-25,Pune,Audio,2,1499,1062
+2025-08-25,Delhi,Home,2,899,521
+2025-08-06,Mumbai,Wearables,4,2499,1682
+2025-08-08,Ahmedabad,Home,1,899,628
+2025-08-24,Pune,Home,4,899,729
+2025-08-17,Surat,Wearables,3,2499,1437
+2025-08-23,Ahmedabad,Home,4,899,567
+2025-08-13,Mumbai,Wearables,1,2499,1896
+2025-08-20,Ahmedabad,Wearables,4,2499,1822
+2025-08-05,Pune,Home,3,899,593
+2025-08-11,Ahmedabad,Wearables,2,2499,1728
+2025-08-27,Surat,Accessories,4,499,420
+2025-08-13,Ahmedabad,Audio,4,1499,1111
+2025-08-24,Surat,Audio,3,1499,1087
+2025-08-21,Mumbai,Audio,1,1499,1251
+2025-08-23,Delhi,Wearables,3,2499,1612
+2025-08-02,Surat,Audio,3,1499,948
+2025-08-16,Mumbai,Audio,2,1499,919
+2025-08-28,Delhi,Audio,1,1499,1066
+2025-08-08,Pune,Home,3,899,568
+2025-08-07,Pune,Audio,3,1499,1228
+2025-08-09,Mumbai,Home,3,899,527
+2025-08-12,Mumbai,Wearables,2,2499,1772
+2025-08-28,Pune,Wearables,4,2499,1413
+2025-08-24,Ahmedabad,Accessories,1,499,325
+2025-08-22,Pune,Accessories,1,499,332
+2025-08-09,Pune,Wearables,4,2499,1654
+2025-08-18,Surat,Audio,2,1499,1265
+2025-08-16,Surat,Accessories,1,499,309
+2025-08-27,Mumbai,Home,2,899,518
+2025-08-08,Mumbai,Accessories,3,499,407
+2025-08-09,Delhi,Audio,4,1499,1098
+2025-08-13,Surat,Accessories,1,499,355
+2025-08-16,Surat,Wearables,1,2499,1894
+2025-08-02,Pune,Home,1,899,619
+2025-08-03,Ahmedabad,Accessories,3,499,286
+2025-08-21,Pune,Wearables,1,2499,1931
+2025-08-20,Ahmedabad,Accessories,3,499,302
+2025-08-01,Surat,Accessories,4,499,401
+2025-08-27,Ahmedabad,Wearables,3,2499,1402
+2025-08-03,Surat,Home,1,899,626
+2025-08-01,Delhi,Audio,4,1499,953
+2025-08-08,Mumbai,Accessories,3,499,287
+2025-08-14,Delhi,Wearables,2,2499,1999
+2025-08-17,Pune,Accessories,4,499,388
+2025-08-06,Delhi,Audio,2,1499,869
+2025-08-07,Pune,Wearables,4,2499,2005
+2025-08-03,Delhi,Home,2,899,535
+2025-08-18,Pune,Audio,1,1499,925
+2025-09-10,Delhi,Home,2,899,739
+2025-09-03,Ahmedabad,Accessories,1,499,415
+2025-09-24,Pune,Wearables,4,2499,1776
+2025-09-05,Pune,Accessories,3,499,290
+2025-09-02,Surat,Wearables,4,2499,1548
+2025-09-05,Ahmedabad,Wearables,1,2499,1592
+2025-09-05,Pune,Accessories,1,499,389
+2025-09-25,Surat,Wearables,3,2499,1667
+2025-09-14,Ahmedabad,Accessories,2,499,297
+2025-09-25,Pune,Audio,2,1499,963
+2025-09-06,Ahmedabad,Accessories,4,499,315
+2025-09-07,Surat,Home,2,899,714
+2025-09-24,Pune,Accessories,1,499,381
+2025-09-07,Ahmedabad,Audio,3,1499,1143
+2025-09-22,Surat,Audio,4,1499,1258
+2025-09-16,Mumbai,Home,2,899,602
+2025-09-01,Surat,Accessories,4,499,316
+2025-09-01,Mumbai,Wearables,3,2499,2113
+2025-09-18,Delhi,Accessories,3,499,297
+2025-09-09,Pune,Audio,3,1499,1183
+2025-09-09,Pune,Audio,4,1499,1232
+2025-09-19,Mumbai,Wearables,3,2499,1454
+2025-09-04,Ahmedabad,Wearables,2,2499,1914
+2025-09-11,Delhi,Accessories,3,499,400
+2025-09-16,Ahmedabad,Wearables,4,2499,1390
+2025-09-22,Delhi,Home,2,899,692
+2025-09-11,Delhi,Accessories,4,499,360
+2025-09-25,Mumbai,Wearables,4,2499,1441
+2025-09-04,Delhi,Audio,1,1499,1139
+2025-09-07,Surat,Wearables,3,2499,1991
+2025-09-10,Delhi,Audio,4,1499,1155
+2025-09-02,Pune,Wearables,1,2499,1424
+2025-09-07,Surat,Wearables,2,2499,1873
+2025-09-17,Mumbai,Audio,4,1499,1145
+2025-09-23,Mumbai,Wearables,2,2499,1471
+2025-09-18,Mumbai,Home,1,899,673
+2025-09-25,Mumbai,Wearables,1,2499,2038
+2025-09-04,Ahmedabad,Audio,2,1499,1106
+2025-09-26,Ahmedabad,Home,2,899,531
+2025-09-26,Delhi,Audio,4,1499,862
+2025-09-08,Ahmedabad,Accessories,3,499,417
+2025-09-10,Mumbai,Audio,4,1499,1137
+2025-09-09,Delhi,Wearables,1,2499,1636
+2025-09-13,Surat,Home,1,899,760
+2025-09-25,Surat,Wearables,4,2499,1928
+2025-09-13,Ahmedabad,Audio,1,1499,1100
+2025-09-14,Ahmedabad,Accessories,3,499,296
+2025-09-16,Surat,Audio,4,1499,1119
+2025-09-12,Surat,Audio,4,1499,1170
+2025-09-19,Delhi,Home,1,899,667
+2025-09-20,Ahmedabad,Accessories,2,499,400
+2025-09-21,Delhi,Accessories,3,499,326
+2025-09-01,Mumbai,Accessories,3,499,411
+2025-09-20,Delhi,Wearables,2,2499,1654
+2025-09-27,Surat,Wearables,1,2499,1433
+2025-09-11,Pune,Home,2,899,577
+2025-09-22,Pune,Home,4,899,543
+2025-09-13,Delhi,Accessories,3,499,332
+2025-09-17,Mumbai,Wearables,2,2499,1417
+2025-09-16,Pune,Audio,2,1499,1096
+2025-09-14,Mumbai,Audio,2,1499,1167
+2025-09-23,Ahmedabad,Audio,1,1499,829
+2025-09-16,Surat,Home,1,899,702
+2025-09-12,Delhi,Audio,1,1499,842
+2025-09-16,Surat,Accessories,4,499,417
+2025-09-03,Delhi,Home,3,899,573
+2025-09-08,Surat,Home,1,899,681
+2025-09-06,Pune,Wearables,3,2499,1921
+2025-09-26,Surat,Accessories,3,499,358
+2025-09-22,Pune,Wearables,4,2499,1893
+2025-09-25,Ahmedabad,Audio,3,1499,1132
+2025-09-09,Ahmedabad,Home,3,899,624
+2025-09-28,Ahmedabad,Wearables,1,2499,1555
+2025-09-22,Ahmedabad,Audio,4,1499,884
+2025-09-27,Delhi,Home,4,899,749
+2025-09-03,Pune,Audio,4,1499,834
+2025-09-07,Surat,Audio,3,1499,1269
+2025-09-03,Pune,Accessories,1,499,286
+2025-10-20,Pune,Accessories,4,499,356
+2025-10-25,Pune,Accessories,4,499,333
+2025-10-27,Ahmedabad,Accessories,4,499,352
+2025-10-26,Pune,Accessories,3,499,285
+2025-10-09,Pune,Wearables,3,2499,1417
+2025-10-17,Delhi,Audio,3,1499,1087
+2025-10-28,Surat,Wearables,4,2499,1777
+2025-10-11,Ahmedabad,Accessories,1,499,305
+2025-10-07,Delhi,Accessories,2,499,375
+2025-10-23,Pune,Home,1,899,556
+2025-10-22,Ahmedabad,Home,1,899,718
+2025-10-02,Mumbai,Audio,4,1499,1191
+2025-10-06,Surat,Accessories,3,499,393
+2025-10-28,Mumbai,Home,1,899,536
+2025-10-02,Pune,Audio,1,1499,1048
+2025-10-04,Pune,Home,4,899,550
+2025-10-26,Surat,Accessories,1,499,357
+2025-10-24,Delhi,Accessories,2,499,301
+2025-10-24,Pune,Wearables,4,2499,1832
+2025-10-08,Pune,Wearables,2,2499,1612
+2025-10-25,Mumbai,Accessories,3,499,312
+2025-10-05,Ahmedabad,Audio,3,1499,1072
+2025-10-08,Mumbai,Wearables,2,2499,2044
+2025-10-17,Pune,Accessories,3,499,305
+2025-10-13,Pune,Audio,4,1499,1176
+2025-10-28,Delhi,Accessories,1,499,367
+2025-10-16,Ahmedabad,Wearables,1,2499,1622
+2025-10-12,Delhi,Audio,3,1499,1171
+2025-10-13,Pune,Wearables,3,2499,1647
+2025-10-02,Delhi,Audio,1,1499,852
+2025-10-02,Surat,Home,3,899,632
+2025-10-17,Mumbai,Wearables,4,2499,1518
+2025-10-22,Mumbai,Accessories,2,499,397
+2025-10-02,Pune,Home,3,899,705
+2025-10-11,Surat,Accessories,2,499,362
+2025-10-17,Pune,Accessories,1,499,354
+2025-10-15,Ahmedabad,Accessories,4,499,393
+2025-10-23,Ahmedabad,Accessories,4,499,308
+2025-10-02,Ahmedabad,Home,1,899,596
+2025-10-16,Ahmedabad,Home,3,899,497
+2025-10-23,Delhi,Accessories,2,499,364
+2025-10-15,Surat,Audio,1,1499,1098
+2025-10-10,Mumbai,Accessories,4,499,316
+2025-10-06,Delhi,Home,4,899,590
+2025-10-20,Pune,Accessories,4,499,338
+2025-10-09,Mumbai,Accessories,1,499,309
+2025-10-14,Delhi,Wearables,3,2499,1468
+2025-10-26,Surat,Audio,1,1499,956
+2025-10-22,Pune,Home,2,899,731
+2025-10-28,Mumbai,Accessories,2,499,355
+2025-10-28,Mumbai,Accessories,3,499,309
+2025-10-19,Pune,Audio,1,1499,998
+2025-10-21,Delhi,Wearables,1,2499,2096
+2025-10-22,Ahmedabad,Accessories,1,499,287
+2025-10-27,Ahmedabad,Home,4,899,499
+2025-10-06,Surat,Accessories,2,499,295
+2025-10-20,Surat,Wearables,4,2499,1802
+2025-10-05,Surat,Accessories,3,499,296
+2025-10-17,Surat,Wearables,4,2499,1616
+2025-10-10,Surat,Home,2,899,610
+2025-10-09,Ahmedabad,Accessories,4,499,279
+2025-10-25,Pune,Wearables,2,2499,1484
+2025-10-16,Ahmedabad,Audio,4,1499,955
+2025-10-07,Ahmedabad,Home,1,899,678
+2025-10-12,Delhi,Wearables,3,2499,1829
+2025-10-19,Pune,Audio,4,1499,1026
+2025-10-18,Ahmedabad,Home,2,899,519
+2025-10-03,Ahmedabad,Accessories,4,499,324
+2025-10-14,Surat,Audio,2,1499,1106
+2025-10-16,Pune,Home,1,899,692
+2025-10-22,Mumbai,Audio,2,1499,1041
+2025-10-13,Pune,Wearables,3,2499,1849
+2025-10-22,Surat,Audio,1,1499,1203
+2025-10-03,Surat,Accessories,1,499,358
+2025-10-17,Pune,Wearables,3,2499,1474
+2025-10-01,Delhi,Accessories,1,499,294
+2025-10-13,Surat,Audio,2,1499,1034
+2025-10-17,Delhi,Audio,3,1499,1201
+2025-10-19,Delhi,Home,3,899,579
+2025-10-03,Ahmedabad,Home,3,899,516
+2025-10-02,Ahmedabad,Home,1,899,754
+2025-10-27,Mumbai,Audio,3,1499,986
+2025-10-09,Surat,Wearables,1,2499,1437
+2025-10-04,Ahmedabad,Audio,3,1499,1126
+2025-10-27,Mumbai,Accessories,4,499,343
+2025-10-15,Ahmedabad,Wearables,3,2499,1920
+2025-10-16,Ahmedabad,Accessories,1,499,296
+2025-10-22,Ahmedabad,Accessories,2,499,304
+2025-10-15,Surat,Wearables,2,2499,1540
+2025-10-02,Ahmedabad,Accessories,4,499,385
+2025-10-20,Mumbai,Wearables,3,2499,1648
+2025-10-13,Delhi,Accessories,2,499,355
+2025-10-19,Mumbai,Audio,2,1499,1183
+2025-10-05,Surat,Home,1,899,554
+2025-10-02,Mumbai,Accessories,3,499,315
+2025-10-13,Delhi,Accessories,3,499,340
+2025-10-26,Mumbai,Audio,2,1499,914
+2025-11-04,Pune,Home,3,899,578
+2025-11-12,Delhi,Home,4,899,610
+2025-11-21,Ahmedabad,Accessories,2,499,371
+2025-11-01,Mumbai,Wearables,4,2499,2047
+2025-11-26,Surat,Accessories,4,499,394
+2025-11-20,Delhi,Audio,3,1499,916
+2025-11-09,Mumbai,Accessories,1,499,392
+2025-11-17,Surat,Home,4,899,683
+2025-11-19,Mumbai,Wearables,1,2499,2068
+2025-11-25,Delhi,Home,1,899,629
+2025-11-26,Surat,Home,3,899,698
+2025-11-23,Delhi,Audio,2,1499,906
+2025-11-01,Pune,Audio,2,1499,847
+2025-11-19,Ahmedabad,Accessories,1,499,284
+2025-11-07,Surat,Home,3,899,598
+2025-11-05,Mumbai,Audio,2,1499,1208
+2025-11-02,Surat,Wearables,4,2499,1443
+2025-11-24,Surat,Wearables,2,2499,1779
+2025-11-11,Mumbai,Wearables,1,2499,1658
+2025-11-02,Delhi,Wearables,1,2499,2013
+2025-11-10,Pune,Wearables,4,2499,1629
+2025-11-16,Mumbai,Wearables,4,2499,1468
+2025-11-23,Surat,Wearables,4,2499,1740
+2025-11-18,Pune,Home,3,899,692
+2025-11-05,Ahmedabad,Accessories,3,499,340
+2025-11-17,Mumbai,Home,1,899,688
+2025-11-18,Pune,Audio,1,1499,1205
+2025-11-03,Ahmedabad,Home,3,899,518
+2025-11-23,Surat,Wearables,3,2499,1793
+2025-11-18,Surat,Audio,1,1499,1101
+2025-11-13,Delhi,Home,2,899,741
+2025-11-21,Ahmedabad,Wearables,3,2499,1761
+2025-11-07,Surat,Wearables,1,2499,1477
+2025-11-11,Pune,Wearables,4,2499,1449
+2025-11-05,Pune,Home,3,899,732
+2025-11-18,Mumbai,Accessories,3,499,349
+2025-11-10,Ahmedabad,Audio,3,1499,1232
+2025-11-06,Delhi,Accessories,3,499,399
+2025-11-23,Mumbai,Audio,3,1499,1247
+2025-11-16,Pune,Accessories,4,499,372
+2025-11-24,Mumbai,Audio,3,1499,947
+2025-11-21,Ahmedabad,Home,4,899,734
+2025-11-15,Mumbai,Wearables,3,2499,1436
+2025-11-06,Surat,Accessories,4,499,326
+2025-11-01,Surat,Accessories,4,499,400
+2025-11-17,Pune,Wearables,4,2499,1961
+2025-11-07,Surat,Accessories,1,499,370
+2025-11-02,Surat,Wearables,2,2499,1807
+2025-11-02,Surat,Audio,4,1499,1196
+2025-11-22,Surat,Wearables,4,2499,1536
+2025-11-25,Delhi,Audio,2,1499,1162
+2025-11-12,Pune,Audio,3,1499,1259
+2025-11-02,Surat,Wearables,1,2499,1404
+2025-11-06,Ahmedabad,Home,3,899,597
+2025-11-02,Mumbai,Audio,4,1499,1068
+2025-11-03,Ahmedabad,Accessories,4,499,296
+2025-11-08,Pune,Accessories,3,499,337
+2025-11-19,Surat,Home,2,899,519
+2025-11-03,Surat,Wearables,3,2499,1604
+2025-11-22,Ahmedabad,Home,2,899,727
+2025-11-28,Mumbai,Wearables,1,2499,1751
+2025-11-03,Surat,Audio,1,1499,1093
+2025-11-13,Ahmedabad,Wearables,4,2499,2075
+2025-11-16,Delhi,Wearables,1,2499,1540
+2025-11-06,Mumbai,Audio,2,1499,1264
+2025-11-24,Delhi,Audio,2,1499,932
+2025-11-26,Mumbai,Audio,3,1499,1171
+2025-11-14,Mumbai,Accessories,3,499,341
+2025-11-26,Mumbai,Wearables,3,2499,2017
+2025-11-14,Mumbai,Wearables,1,2499,2114
+2025-11-07,Pune,Wearables,3,2499,1801
+2025-11-25,Surat,Wearables,2,2499,1684
+2025-11-15,Pune,Accessories,1,499,335
+2025-11-14,Mumbai,Home,1,899,638
+2025-11-03,Pune,Wearables,3,2499,1521
+2025-11-27,Mumbai,Wearables,4,2499,1429
+2025-11-27,Ahmedabad,Wearables,2,2499,1522
+2025-11-07,Pune,Wearables,2,2499,1411
+2025-11-10,Ahmedabad,Audio,1,1499,1202
+2025-11-15,Ahmedabad,Audio,4,1499,1180
+2025-11-21,Pune,Audio,4,1499,907
+2025-11-21,Delhi,Home,4,899,668
+2025-11-09,Ahmedabad,Audio,3,1499,1195
+2025-11-16,Ahmedabad,Wearables,3,2499,1419
+2025-11-16,Mumbai,Wearables,3,2499,1558
+2025-11-21,Mumbai,Wearables,1,2499,1799
+2025-11-06,Mumbai,Home,2,899,546
+2025-12-13,Mumbai,Accessories,2,499,347
+2025-12-09,Pune,Accessories,4,499,292
+2025-12-13,Ahmedabad,Wearables,3,2499,1747
+2025-12-25,Surat,Wearables,4,2499,1603
+2025-12-23,Ahmedabad,Home,2,899,618
+2025-12-15,Pune,Home,4,899,724
+2025-12-24,Surat,Home,3,899,761
+2025-12-24,Mumbai,Audio,4,1499,946
+2025-12-28,Ahmedabad,Accessories,2,499,364
+2025-12-24,Surat,Audio,3,1499,1003
+2025-12-17,Surat,Audio,1,1499,1264
+2025-12-08,Ahmedabad,Audio,1,1499,846
+2025-12-01,Mumbai,Wearables,2,2499,1977
+2025-12-08,Pune,Home,4,899,524
+2025-12-19,Delhi,Accessories,2,499,367
+2025-12-22,Ahmedabad,Accessories,4,499,418
+2025-12-06,Ahmedabad,Audio,2,1499,1257
+2025-12-22,Pune,Wearables,4,2499,2044
+2025-12-11,Mumbai,Home,3,899,542
+2025-12-21,Surat,Wearables,2,2499,2062
+2025-12-17,Ahmedabad,Accessories,1,499,276
+2025-12-18,Ahmedabad,Accessories,3,499,422
+2025-12-09,Pune,Wearables,4,2499,2009
+2025-12-15,Ahmedabad,Home,1,899,641
+2025-12-17,Surat,Home,1,899,730
+2025-12-24,Surat,Accessories,4,499,336
+2025-12-04,Mumbai,Home,4,899,580
+2025-12-23,Pune,Wearables,4,2499,1455
+2025-12-14,Pune,Accessories,4,499,419
+2025-12-25,Pune,Accessories,3,499,359
+2025-12-05,Delhi,Wearables,3,2499,1775
+2025-12-15,Delhi,Wearables,4,2499,1450
+2025-12-24,Mumbai,Accessories,3,499,418
+2025-12-07,Ahmedabad,Audio,3,1499,1071
+2025-12-21,Ahmedabad,Wearables,2,2499,1568
+2025-12-01,Surat,Audio,3,1499,827
+2025-12-26,Delhi,Audio,2,1499,969
+2025-12-02,Pune,Audio,4,1499,1050
+2025-12-12,Ahmedabad,Audio,3,1499,1075
+2025-12-22,Delhi,Wearables,4,2499,2069
+2025-12-12,Delhi,Home,2,899,569
+2025-12-02,Ahmedabad,Wearables,4,2499,1478
+2025-12-01,Surat,Home,3,899,566
+2025-12-23,Ahmedabad,Home,1,899,527
+2025-12-13,Ahmedabad,Audio,4,1499,991
+2025-12-24,Surat,Home,1,899,744
+2025-12-15,Delhi,Audio,2,1499,1248
+2025-12-20,Pune,Wearables,4,2499,1435
+2025-12-19,Surat,Wearables,4,2499,1652
+2025-12-23,Delhi,Audio,3,1499,887
+2025-12-02,Surat,Wearables,3,2499,1600
+2025-12-12,Mumbai,Audio,4,1499,1127
+2025-12-14,Mumbai,Accessories,3,499,281
+2025-12-11,Surat,Wearables,3,2499,1546
+2025-12-04,Surat,Accessories,3,499,394
+2025-12-09,Pune,Wearables,3,2499,2016
+2025-12-28,Surat,Wearables,3,2499,1436
+2025-12-11,Pune,Wearables,4,2499,2016
+2025-12-26,Pune,Accessories,1,499,299
+2025-12-09,Surat,Audio,1,1499,961
+2025-12-10,Surat,Audio,4,1499,984
+2025-12-05,Pune,Accessories,2,499,350
+2025-12-28,Delhi,Wearables,4,2499,2113
+2025-12-09,Pune,Wearables,4,2499,1473
+2025-12-13,Pune,Home,3,899,708
+2025-12-04,Surat,Accessories,1,499,378
+2025-12-22,Mumbai,Wearables,3,2499,1556
+2025-12-09,Delhi,Audio,1,1499,930
+2025-12-13,Mumbai,Audio,4,1499,1031
+2025-12-26,Ahmedabad,Accessories,1,499,350
+2025-12-12,Ahmedabad,Home,3,899,694
+2025-12-18,Ahmedabad,Audio,2,1499,1208
+2025-12-18,Delhi,Wearables,3,2499,1893
+2025-12-15,Mumbai,Home,2,899,595
+2025-12-05,Ahmedabad,Home,1,899,527
+2025-12-21,Ahmedabad,Audio,4,1499,1267
+2025-12-16,Surat,Wearables,1,2499,1463
+2025-12-23,Ahmedabad,Home,2,899,737
+2025-12-05,Surat,Wearables,1,2499,2083
+2025-12-01,Delhi,Accessories,2,499,310
+2025-12-21,Mumbai,Accessories,1,499,331
+2025-12-24,Ahmedabad,Wearables,4,2499,1895
+2025-12-21,Mumbai,Home,4,899,577
+2025-12-23,Mumbai,Wearables,2,2499,1905
+2025-12-24,Surat,Audio,4,1499,962
+2025-12-04,Pune,Home,4,899,502
+2025-12-22,Surat,Home,1,899,652
+2025-12-22,Pune,Audio,2,1499,829
+2025-12-24,Surat,Accessories,4,499,363
+2025-12-17,Mumbai,Accessories,4,499,374
+2025-12-13,Mumbai,Wearables,2,2499,1818
+`;
+const $=id=>document.getElementById(id);
+const header='date,city,category,units,price,cost';
+const money=n=>n.toLocaleString('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0});
+const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+function parse(csv){
+ const lines=csv.trim().split(/\r?\n/);
+ if(lines.shift().trim()!==header || !lines.length || lines.length>50000)throw Error('Use the example header and 1–50,000 rows.');
+ let year;
+ return lines.map((line,i)=>{
+  const fields=line.split(',').map(x=>x.trim());
+  const [date,city,category,u,p,c]=fields;
+  year??=date.slice(0,4);
+  if(fields.length!==6 || !/^\d{4}-\d\d-\d\d$/.test(date)|| !date.startsWith(year)||isNaN(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||
+  ![city,category].every(x=>/^\p{L}[\p{L}\p{M}\d &.'-]{0,39}$/u.test(x))||
+  ![u,p,c].every(x=>/^\d{1,7}$/.test(x))||+u<1||+u>10000||+p<1)
+  throw Error('Check line '+(i+2)+'. Use valid dates from one year, simple names and whole numbers.');
+  return {date,city,category,units:+u,revenue:u*p,profit:u*(p-c),line:fields.join(',')};
+ });
+}
+function total(rows,key){return rows.reduce((s,r)=>s+r[key],0)}
+function group(rows,key){
+ const groups=new Map();
+ for(const r of rows){
+  if(!groups.has(r[key]))groups.set(r[key],[]);
+  groups.get(r[key]).push(r);
+ }
+ return [...groups].sort((a,b)=>total(b[1],'revenue')-total(a[1],'revenue'));
+}
+let data,filtered;
+function load(csv,name){
+ data=parse(csv);
+ $('source').textContent=name+' · '+data[0].date.slice(0,4)+' · '+data.length+' orders';
+ for(const k of ['city','category']){
+  $(k).replaceChildren(new Option(k==='city'?'All cities':'All categories',''));
+  for(const v of [...new Set(data.map(r=>r[k]))].sort())$(k).add(new Option(v,v));
+ }
+ $('error').textContent='';
+ draw();
+}
+function draw(){
+ filtered=data.filter(r=>['city','category'].every(k=>!$(k).value||$(k).value===r[k]));
+ const sales=total(filtered,'revenue'),profit=total(filtered,'profit');
+ const margin=(p,s)=>s?(100*p/s).toFixed(1)+'%':'—';
+ $('cards').innerHTML=[['Revenue',money(sales)],['Gross profit',money(profit)],['Orders',filtered.length],['Gross margin',margin(profit,sales)]].map(([key,val])=>'<article><small>'+key+'</small><b>'+val+'</b></article>').join('');
+ const cities=group(filtered,'city'),cats=group(filtered,'category');
+ $('insight').textContent=sales?cities[0][0]+' leads with '+money(total(cities[0][1],'revenue'))+' in sales. '+cats[0][0]+' accounts for '+margin(total(cats[0][1],'revenue'),sales)+' of selected revenue.':'No matching orders. Reset filters to view all sales.';
+ $('export').disabled=!sales;
+ $('cities').innerHTML=cities.map(([city,rows])=>{
+ const s=total(rows,'revenue'),p=total(rows,'profit');
+ return '<tr>'+[city,rows.length,total(rows,'units'),money(s),money(p),margin(p,s)].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+ }).join('');
+ $('mix').innerHTML=cats.map(([name,rows])=>{
+ const s=total(rows,'revenue');
+ return '<div class="row">'+name+'<small>'+money(s)+'</small></div><div class="track"><div style="width:'+margin(s,sales)+'"></div></div>';
+ }).join('');
+ const metric=$('metric').value;
+ const values=months.map((_,i)=>{
+ const rows=filtered.filter(r=>+r.date.slice(5,7)===i+1);
+ return metric==='Orders'?rows.length:total(rows,metric.toLowerCase());
+ });
+ const peak=Math.max(...values),fmt=v=>metric==='Revenue'?money(v):v;
+ const label=i=>months[i]+' · '+fmt(values[i]);
+ const peakText=peak?'Peak in '+label(values.indexOf(peak)):'No sales';
+ $('caption').textContent=peakText;
+ $('plot').replaceChildren(...values.map((v,i)=>{
+ const bar=document.createElement('div');
+ bar.className='col'+(peak===v?' peak':'');
+ bar.style.height=(100*v/(peak||1))+'%';
+ bar.innerHTML='<span>'+months[i]+'</span>';
+ bar.title=label(i); bar.tabIndex=0;bar.setAttribute('aria-label',bar.title);
+ bar.onmouseenter=bar.onfocus=()=>{$('caption').textContent=label(i)};
+ bar.onmouseleave=bar.onblur=()=>{$('caption').textContent=peakText};
+ return bar;
+ }));
+}
+for(const k of ['city','category','metric'])$(k).onchange=draw;
+$('reset').onclick=()=>{$('city').value=$('category').value='';draw()};
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{load(await file.text(),file.name)}catch(err){$('error').textContent=err.message}
+ e.target.value='';
+};
+$('export').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([[header,...filtered.map(r=>r.line)].join('\n')],{type:'text/csv'}));
+ a.download='sales-selection.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+load(sample,'Synthetic demo');
+</script></html>
